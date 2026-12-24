@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Builds installable packages into dist/: layoutsync-wordpress-<version>.zip and
-# layoutsync-joomla-<version>.zip.
+# Builds installable packages into dist/: yoolab-layout-sync-for-yootheme-pro-<cms>-<version>.zip.
+# The WordPress zip installs into its slug folder ("layout-sync" up to 0.3.0), the Joomla one into
+# plugins/system/layoutsync.
 #
 # Usage: bin/build.sh [wordpress|joomla|all] [version]   (default: all, 0.0.0-dev)
 #
 # The Joomla build also writes layoutsync-joomla-update.xml, Joomla's update feed: attach it to every
-# GitHub release, or installed sites never hear about it.
+# GitHub release, or installed sites never hear about it. Its name never changes: sites on 0.3.0 read it too.
 #
 # Reproducible: dates and file times come from the last commit and entries are sorted, so the
 # same commit gives the same zip bytes.
@@ -18,6 +19,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 target="${1:-all}"
 version="${2:-0.0.0-dev}"
 dist="$root/dist"
+slug=yoolab-layout-sync-for-yootheme-pro
 # File times come from the last commit (SOURCE_DATE_EPOCH convention): the same commit gives the
 # same bytes, and each release gets new times, so PHP's opcache (which compares mtimes) never keeps
 # running the previous version after an update. A tree with uncommitted changes uses "now".
@@ -60,26 +62,26 @@ stage() {
         --optimize-autoloader --classmap-authoritative --no-interaction --quiet)
     rm "$dir/composer.json" "$dir/composer.lock"
 
-    local zip="$dist/layoutsync-$cms-$version.zip"
+    local zip="$dist/$slug-$cms-$version.zip"
     rm -f "$zip"
     find "$dir" -exec touch -h -d "@$epoch" {} +
     (cd "$dist/$cms" && find "$folder" -print | LC_ALL=C sort | zip -qX "$zip" -@)
-    echo "build: $dist/layoutsync-$cms-$version.zip"
+    echo "build: $dist/$slug-$cms-$version.zip"
 }
 
 # update_xml: the feed the manifest's <updateservers> points to. Minimums match build/joomla/script.php,
 # which also checks the patch versions (5.4.12 / 6.2.2) that the feed cannot express.
 update_xml() {
-    local zip="layoutsync-joomla-$version.zip"
-    local repo="https://github.com/yoolab-dev/layout-sync-for-yootheme-pro/releases"
+    local zip="$slug-joomla-$version.zip"
+    local repo="https://github.com/yoolab-dev/$slug/releases"
     local sha
     sha="$(sha512sum "$dist/$zip" | cut -d' ' -f1)"
     cat >"$dist/layoutsync-joomla-update.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <updates>
     <update>
-        <name>System - Layout Sync for YOOtheme Pro</name>
-        <description>Layout Sync for YOOtheme Pro $version</description>
+        <name>System - Yoolab Layout Sync for YOOtheme Pro</name>
+        <description>Yoolab Layout Sync for YOOtheme Pro $version</description>
         <element>layoutsync</element>
         <type>plugin</type>
         <folder>system</folder>
@@ -99,16 +101,16 @@ XML
 }
 
 case "$target" in
-    wordpress) stage wordpress layout-sync layoutsync layoutsync-wordpress ;;
+    wordpress) stage wordpress "$slug" layoutsync layoutsync-wordpress ;;
     joomla)
         stage joomla layoutsync layoutsync layoutsync-joomla
         update_xml
         ;;
     all)
-        stage wordpress layout-sync layoutsync layoutsync-wordpress
+        stage wordpress "$slug" layoutsync layoutsync-wordpress
         stage joomla layoutsync layoutsync layoutsync-joomla
         update_xml
-        (cd "$dist" && sha256sum "layoutsync-wordpress-$version.zip" "layoutsync-joomla-$version.zip" layoutsync-joomla-update.xml > SHA256SUMS)
+        (cd "$dist" && sha256sum "$slug-wordpress-$version.zip" "$slug-joomla-$version.zip" layoutsync-joomla-update.xml > SHA256SUMS)
         echo "build: $dist/SHA256SUMS"
         ;;
     *)

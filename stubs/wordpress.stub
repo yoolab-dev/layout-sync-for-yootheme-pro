@@ -2,6 +2,7 @@
 // Signatures of the WordPress (and WP-CLI) API this plugin calls (subset; avoids a stubs dependency).
 
 const ABSPATH = '';
+const WP_PLUGIN_DIR = '';
 const ARRAY_A = 'ARRAY_A';
 const WP_CLI = true;
 
@@ -101,3 +102,6 @@ class WP_CLI
 
 function trailingslashit(string $value): string {}
 function home_url(string $path = "", ?string $scheme = null): string {}
+function get_site_option(string $option, mixed $default_value = false): mixed {}
+function wp_delete_file(string $file): bool {}
+function wp_die(string $message = ''): never {}

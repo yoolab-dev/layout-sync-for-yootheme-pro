@@ -6,6 +6,7 @@ parameters:
     dynamicConstantNames:
         - WP_CLI
         - ABSPATH
+        - WP_PLUGIN_DIR
         - JPATH_ROOT
         - JVERSION
     paths:
@@ -13,7 +14,7 @@ parameters:
         - modules/layoutsync/bootstrap.php
         - modules/layoutsync-wordpress/src
         - modules/layoutsync-wordpress/bootstrap.php
-        - build/wordpress/layout-sync.php
+        - build/wordpress/yoolab-layout-sync-for-yootheme-pro.php
         - modules/layoutsync-joomla/src
         - modules/layoutsync-joomla/bootstrap.php
         - build/joomla/src
