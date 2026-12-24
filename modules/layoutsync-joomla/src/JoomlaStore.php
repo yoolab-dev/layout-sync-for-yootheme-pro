@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace LayoutSync\Joomla;
 
-use Joomla\Database\Exception\ExecutionFailureException;
 use Joomla\Database\ParameterType;
 use LayoutSync\Event;
 use LayoutSync\Kind;
@@ -19,30 +18,17 @@ final class JoomlaStore implements Store
 
     public function putBlob(string $hash, string $json): void
     {
-        if ($this->hasBlob($hash)) {
-            return;
-        }
-
         $db = Db::db();
         $compressed = gzcompress($json, 6);
         $data = $compressed === false ? $json : $compressed;
         $size = strlen($json);
+        // The query builder has no INSERT IGNORE; values stay bound.
         $query = $db->getQuery(true)
-            ->insert($db->quoteName(self::BLOBS))
-            ->columns($db->quoteName(['hash', 'data', 'size']))
-            ->values(':hash, :data, :size')
+            ->setQuery('INSERT IGNORE INTO ' . $db->quoteName(self::BLOBS) . ' (' . implode(', ', (array) $db->quoteName(['hash', 'data', 'size'])) . ') VALUES (:hash, :data, :size)')
             ->bind(':hash', $hash)
             ->bind(':data', $data, ParameterType::LARGE_OBJECT)
             ->bind(':size', $size, ParameterType::INTEGER);
-
-        try {
-            $db->setQuery($query)->execute();
-        } catch (ExecutionFailureException $e) {
-            // A concurrent save stored the same content first: equal hash, equal content.
-            if (!$this->hasBlob($hash)) {
-                throw $e;
-            }
-        }
+        $db->setQuery($query)->execute();
     }
 
     public function blob(string $hash): ?string
@@ -173,18 +159,6 @@ final class JoomlaStore implements Store
             WHERE e1.id IS NULL AND e2.id IS NULL")->execute();
 
         return $db->getAffectedRows();
-    }
-
-    private function hasBlob(string $hash): bool
-    {
-        $db = Db::db();
-        $query = $db->getQuery(true)
-            ->select('1')
-            ->from($db->quoteName(self::BLOBS))
-            ->where($db->quoteName('hash') . ' = :hash')
-            ->bind(':hash', $hash);
-
-        return $db->setQuery($query, 0, 1)->loadResult() !== null;
     }
 
     /** @param array<string, mixed> $row */

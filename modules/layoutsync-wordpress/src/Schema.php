@@ -7,7 +7,8 @@ namespace LayoutSync\Wordpress;
 /** Creates and upgrades the plugin's two tables (dbDelta), once per schema version. */
 final class Schema
 {
-    public const VERSION = '1';
+    /** 2: same tables as 1; the option itself became autoloaded. */
+    public const VERSION = '2';
     public const OPTION = 'layoutsync_db_version';
 
     public static function events(): string
@@ -63,7 +64,8 @@ CREATE TABLE {$blobs} (
   PRIMARY KEY  (hash)
 ) {$charset};");
 
-        update_option(self::OPTION, self::VERSION, false);
+        // Read on every request (init), so it is autoloaded: no query of its own.
+        update_option(self::OPTION, self::VERSION, true);
     }
 
     public static function drop(): void

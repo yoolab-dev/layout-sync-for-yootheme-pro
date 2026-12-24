@@ -8,14 +8,16 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PB="$(cd "$HERE/../../../page-builder" && pwd)"
+PB="${PB:-$(cd "$HERE/../../../page-builder" && pwd)}"
 PW="${PW:-$HOME/.claude/node_modules/.bin/playwright-cli}"
 BROWSER="${BROWSER:-chrome}"   # chrome or firefox
 S="lse2e-clip-$BROWSER"
 PASS="${ADMIN_PASSWORD:-yootheme-local-123}"
-WP=http://localhost:8080
-JM=http://localhost:8090
+WP=${WP_URL:-http://localhost:8080}
+JM=${JOOMLA_URL:-http://localhost:8090}
 IMG=wp-content/themes/yootheme/assets/images/element-image-placeholder.png
+# YOOtheme's default template style: its id differs between Joomla versions.
+STYLE="$(docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e "SELECT id FROM joom_template_styles WHERE template = 'yootheme' AND client_id = 0 ORDER BY home DESC, id LIMIT 1")"
 fail=0
 
 cd "$PB"
@@ -59,7 +61,7 @@ cleanup() {
   pw goto about:blank; pw dialog-accept
   "$PW" -s="$S" close >/dev/null 2>&1 || true
   wp eval 'foreach (get_posts(["post_type" => "page", "name" => "lse2e-clip", "post_status" => "any"]) as $p) wp_delete_post($p->ID, true);' >/dev/null || true
-  docker exec yootheme-lab-joomla-1 sh -c 'php /tmp/lse2e-fixture.php delete; rm -f /tmp/lse2e-fixture.php' >/dev/null 2>&1 || true
+  docker exec "${LAB:-yootheme-lab}-joomla-1" sh -c 'php /tmp/lse2e-fixture.php delete; rm -f /tmp/lse2e-fixture.php' >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
 
@@ -69,8 +71,10 @@ ENVS=(-e "LS_LAYOUT=$LAYOUT")
 wp eval 'foreach (get_posts(["post_type" => "page", "name" => "lse2e-clip", "post_status" => "any"]) as $p) wp_delete_post($p->ID, true);
   wp_insert_post(["post_type" => "page", "post_status" => "publish", "post_name" => "lse2e-clip", "post_title" => "LS E2E Clip", "post_content" => "<!-- " . getenv("LS_LAYOUT") . " -->"]);' >/dev/null
 ENVS=()
-docker cp "$HERE/joomla-fixture.php" yootheme-lab-joomla-1:/tmp/lse2e-fixture.php
-JID=$(docker exec yootheme-lab-joomla-1 php /tmp/lse2e-fixture.php | awk '{print $2}')
+# A fresh Joomla starts a welcome tour on the first admin login, which leaves the customizer.
+docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -e "UPDATE joom_guidedtours SET autostart = 0 WHERE autostart = 1"
+docker cp "$HERE/joomla-fixture.php" "${LAB:-yootheme-lab}-joomla-1:/tmp/lse2e-fixture.php"
+JID=$(docker exec "${LAB:-yootheme-lab}-joomla-1" php /tmp/lse2e-fixture.php | awk '{print $2}')
 
 echo "== login (one browser, both sites)"
 "$PW" -s="$S" open --headed --browser="$BROWSER" "$WP/wp-login.php" >/dev/null 2>&1 || true
@@ -101,12 +105,12 @@ pw hover '.yo-builder-element >> nth=1'; pw press Control+c; sleep 1
 check "P3 image element" "$(clip)" '"node":{"type":"image"'
 
 echo "== P4 paste on Joomla (other site) after an element"
-open_builder "$JM/administrator/index.php?option=com_ajax&p=customizer&templateStyle=13&format=html&site=$(enc "$JM/index.php?option=com_content&view=article&id=$JID&catid=2")"
+open_builder "$JM/administrator/index.php?option=com_ajax&p=customizer&templateStyle=$STYLE&format=html&site=$(enc "$JM/index.php?option=com_content&view=article&id=$JID&catid=2")"
 pw hover '.yo-builder-element >> nth=0'; pw press Control+v; sleep 1
 COL="$BUILDER.node.children[0].children[0].children[0].children"
 check "P4 inserted after text" "$(js "() => JSON.stringify($COL.map(c => c.type))")" '["text","image"]'
 check "P4 media points at source" "$(js "() => JSON.stringify(${COL}[1].props)")" "\"image\":\"$WP/wp-content/"
-check "P4 notification" "$(notes)" 'Pasted: Image from localhost:8080'
+check "P4 notification" "$(notes)" "Pasted: Image from ${WP#*://}"
 lacks "P10 hint not repeated on the same site" "$(js '() => String(localStorage.getItem("layoutSync.clipboardHint"))')" 'null'
 
 echo "== P5 guard: element onto a section"

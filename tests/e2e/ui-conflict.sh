@@ -1,23 +1,25 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # PHP code in single quotes is intentional
 # Browser e2e of the conflict guard in the real YOOtheme customizer, two users.
-# PLATFORM=wordpress (default, :8080) or PLATFORM=joomla (:8090, template style 13).
+# PLATFORM=wordpress (default, :8080) or PLATFORM=joomla (:8090).
 # admin and a temporary administrator `editor2` each add a disabled custom script titled "LS …";
 # the stale tab must get the 409. Cleanup removes only those "LS …" scripts and editor2.
 # Needs: page-builder sandbox, Layout Sync active, playwright-cli (headed, page-builder/.playwright).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PB="$(cd "$HERE/../../../page-builder" && pwd)"
+PB="${PB:-$(cd "$HERE/../../../page-builder" && pwd)}"
 PW="${PW:-$HOME/.claude/node_modules/.bin/playwright-cli}"
 PLATFORM="${PLATFORM:-wordpress}"
 if [[ "$PLATFORM" == joomla ]]; then
-  SITE="http://localhost:8090"
+  SITE="${JOOMLA_URL:-http://localhost:8090}"
   LOGIN="$SITE/administrator/index.php"
-  CUSTOMIZER="$LOGIN?option=com_ajax&p=customizer&templateStyle=13&format=html"
+  # YOOtheme's default template style: its id differs between Joomla versions.
+  STYLE="$(docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e "SELECT id FROM joom_template_styles WHERE template = 'yootheme' AND client_id = 0 ORDER BY home DESC, id LIMIT 1")"
+  CUSTOMIZER="$LOGIN?option=com_ajax&p=customizer&templateStyle=$STYLE&format=html"
   USER_FIELD='textbox "Username"'
 else
-  SITE="http://localhost:8080"
+  SITE="${WP_URL:-http://localhost:8080}"
   LOGIN="$SITE/wp-login.php"
   CUSTOMIZER="$SITE/wp-admin/admin-ajax.php?action=yootheme&yootheme=customizer"
   USER_FIELD='textbox "Username or Email Address"'
@@ -32,8 +34,8 @@ lacks() { if [[ "$2" != *"$3"* ]]; then echo "PASS $1"; else echo "FAIL $1: [$2]
 cd "$PB"
 
 wp() { (cd sandbox && docker compose run --rm -T wp-cli wp --user=admin "$@" 2>/dev/null); }
-joomla() { docker exec -u www-data yootheme-lab-joomla-1 php /var/www/html/cli/joomla.php "$@" 2>&1; }
-jsql() { docker exec yootheme-lab-joomla-db-1 mariadb -uapp -papp-local joomla -N -e "$1"; }
+joomla() { docker exec -u www-data "${LAB:-yootheme-lab}-joomla-1" php /var/www/html/cli/joomla.php "$@" 2>&1; }
+jsql() { docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e "$1"; }
 pw() { "$PW" -s="$1" "${@:2}" >/dev/null 2>&1 || true; }
 ref() { local snap; snap="$("$PW" -s="$1" snapshot 2>/dev/null || true)"; grep -m1 -E "$2" <<<"$snap" | grep -oE 'ref=[a-z0-9]+' | cut -d= -f2 || true; }
 click() { local r; r="$(ref "$1" "$2")"; [[ -n "$r" ]] || { echo "  ! $1: no element for $2"; return 1; }; pw "$1" click "$r"; }
@@ -43,8 +45,8 @@ notice() {
 }
 scripts() {
   if [[ "$PLATFORM" == joomla ]]; then
-    docker exec yootheme-lab-joomla-db-1 mariadb -uapp -papp-local joomla -N -e \
-      "SELECT JSON_EXTRACT(JSON_UNQUOTE(JSON_EXTRACT(params, '\$.config')), '\$.scripts[*].service_title', '\$.scripts[*].type') FROM joom_template_styles WHERE id = 13"
+    docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e \
+      "SELECT JSON_EXTRACT(JSON_UNQUOTE(JSON_EXTRACT(params, '\$.config')), '\$.scripts[*].service_title', '\$.scripts[*].type') FROM joom_template_styles WHERE id = $STYLE"
   else
     wp eval '$c = json_decode((string) get_theme_mod("config"), true); echo implode(" | ", array_map(fn($s) => $s["service_title"] ?? $s["type"], $c["scripts"] ?? [])), "\n";'
   fi
@@ -116,8 +118,8 @@ fi
 # shellcheck disable=SC2329  # invoked by the EXIT trap
 cleanup() {
   if [[ "$PLATFORM" == joomla ]]; then
-    docker cp "$HERE/joomla-scripts.php" yootheme-lab-joomla-1:/tmp/lse2e-scripts.php \
-      && docker exec yootheme-lab-joomla-1 sh -c 'php /tmp/lse2e-scripts.php; rm -f /tmp/lse2e-scripts.php' >/dev/null || true
+    docker cp "$HERE/joomla-scripts.php" "${LAB:-yootheme-lab}-joomla-1:/tmp/lse2e-scripts.php" \
+      && docker exec "${LAB:-yootheme-lab}-joomla-1" sh -c 'php /tmp/lse2e-scripts.php; rm -f /tmp/lse2e-scripts.php' >/dev/null || true
   else
     wp eval '$c = json_decode((string) get_theme_mod("config"), true);
       $before = count($c["scripts"] ?? []);
@@ -174,7 +176,7 @@ check "U6 editor2 script kept" "$S6" "LS editor2 script v2"
 
 echo "== U7 history recorded who changed the scripts group"
 if [[ "$PLATFORM" == joomla ]]; then
-  check "U7 events" "$(joomla layoutsync:list --item=13:scripts --limit=3 --format=csv | cut -d, -f7 | tr '\n' ' ')" "Admin editor2"
+  check "U7 events" "$(joomla layoutsync:list --item="$STYLE:scripts" --limit=3 --format=csv | cut -d, -f7 | tr '\n' ' ')" "Admin editor2"
 else
   check "U7 events" "$(wp layoutsync list --item=scripts --limit=3 --format=csv | cut -d, -f7 | tr '\n' ' ')" "admin editor2"
 fi

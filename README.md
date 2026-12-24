@@ -4,10 +4,25 @@ Version history, restore and a concurrent-save guard for YOOtheme Pro: theme set
 library items and page layouts. Open source (MIT). Not affiliated with or endorsed by YOOtheme GmbH; "YOOtheme" is a trademark of
 its owners.
 
-- **Spec:** [`../docs/specs/layout-sync.md`](../docs/specs/layout-sync.md)
-- **Spikes:** [`../page-builder/poc/layout-sync/`](../page-builder/poc/layout-sync/README.md)
-- **Status:** M0 (core + WordPress), M1 (Joomla), M2 (History panel + clipboard) and M3
-  (settings, Joomla daily pruning, uninstall, release audit) done 2026-12-11. Not published.
+## Requirements
+
+| | Minimum | Tested on |
+|---|---|---|
+| YOOtheme Pro | 5.0.60 (older 5.0.x have critical security flaws) | 5.0.60 |
+| WordPress | 6.4 | 7.2 |
+| Joomla | 5.4.12 or 6.2.2, on MySQL or MariaDB | 5.4.12, 6.2.2 |
+| PHP | 8.3 | 8.3, 8.4 |
+
+## Install and update
+
+Download the zip for your CMS from the
+[latest release](https://github.com/yoolab-dev/layout-sync-for-yootheme-pro/releases/latest) and
+install it like any plugin. The history starts with the next change.
+
+- **Joomla** offers new versions in the extension manager from 0.3.0 on. Coming from 0.1.0 or
+  0.2.0, install the new zip over the old one once.
+- **WordPress** does not announce new versions yet: watch the repository's releases and upload the
+  new zip over the old one. The history is kept.
 
 ## What it does
 
@@ -119,7 +134,7 @@ Layout Sync relies on YOOtheme internals that are not a public API (the builder'
 and event bus, the save hooks, the Joomla package list the console boots). Before saying a new
 YOOtheme version is supported, run `bin/audit <zip or unpacked theme>`: it greps YOOtheme's own
 files for each marker and exits 1 naming what changed and which feature to re-check. It runs no
-YOOtheme code. YOOtheme 5.0.56: all 12 (WordPress) / 13 (Joomla) markers pass.
+YOOtheme code. YOOtheme 5.0.60: all 12 (WordPress) / 13 (Joomla) markers pass.
 
 ## Layout
 
@@ -137,12 +152,13 @@ tests/Unit/                    Pest (core only)
 tests/e2e/                     sandbox suites (WP-CLI, browser)
 ```
 
-## Checks (all local)
+## Checks (all local; the e2e suites need our sandbox and YOOtheme Pro)
 
 ```
-composer check                     # Pint, PHPStan level 8, Pest (52 tests), node --test (10 JS tests)
-bin/audit yootheme_wp_5.0.56.zip   # does this YOOtheme still have what Layout Sync relies on?
-bin/build.sh all 0.2.0             # dist/layoutsync-{wordpress,joomla}-0.2.0.zip + SHA256SUMS;
+composer check                     # Pint, PHPStan level 8, Pest (54 tests), node --test (15 JS tests)
+bin/audit yootheme_wp_5.0.60.zip   # does this YOOtheme still have what Layout Sync relies on?
+bin/build.sh all 0.3.0             # dist/layoutsync-{wordpress,joomla}-0.3.0.zip, the Joomla update
+                                   # feed (attach it to EVERY release) + SHA256SUMS;
                                    # reproducible: same commit, same bytes (times from the commit)
 act -j check                       # the GitHub CI job, locally (static checks, unit tests, build)
 pre-commit run --all-files         # gitleaks
@@ -150,23 +166,27 @@ tests/e2e/wp-cli.sh                # 22 checks on the sandbox (:8080)
 tests/e2e/joomla.sh                # 22 checks on the sandbox (:8090), YOOtheme routes + console (headed)
 tests/e2e/ui-conflict.sh           # 11 checks, real customizer, two users (headed)
 PLATFORM=joomla tests/e2e/ui-conflict.sh
-tests/e2e/ui-panel.sh              # 29 checks, History panel + settings (headed); PLATFORM=joomla too
+tests/e2e/ui-panel.sh              # 31 checks, History panel + settings (headed); PLATFORM=joomla too
 tests/e2e/ui-clipboard.sh          # 26 checks, copy on WP, paste on WP and Joomla (headed)
 BROWSER=firefox tests/e2e/ui-panel.sh   # UI suites default to Chrome; needs Playwright's Firefox
 opengrep scan --config p/php --config p/secrets --config p/xss --config p/owasp-top-ten \
   --exclude vendor --exclude dist modules build tests bin
 ```
 
-Results on 2026-12-11 (YOOtheme 5.0.56, WordPress 7.1.5, Joomla 6.2.2, PHP 8.4):
+Another stack than the sandbox: `WP_URL`, `JOOMLA_URL`, `LAB` (container name prefix) and `PB` (the
+folder that holds `sandbox/` and `.playwright/`).
 
-- `composer check`: green (46 tests).
-- `bin/audit` on the 5.0.56 zips: all markers pass (WordPress 12, Joomla 13).
-- e2e WordPress: `wp-cli.sh` 22/22, `ui-conflict.sh` 11/11 (M0's note said 15, a miscount),
-  `ui-panel.sh` 29/29.
-- e2e Joomla: `joomla.sh` 22/22, `ui-conflict.sh` 11/11, `ui-panel.sh` 29/29.
-- `ui-clipboard.sh` (both sites): 26/26.
-- opengrep: 0 findings, 0 errors, 70 files (PHP, JS, shell).
-- gitleaks: no hits outside `vendor/` (known false positives in `phpstan.phar`).
+Results on 2026-12-24 (YOOtheme 5.0.60, clean installs, Chrome):
+
+| | WordPress 7.2 (PHP 8.4) | Joomla 6.2.2 (PHP 8.4) | Joomla 5.4.12 (PHP 8.3) |
+|---|---|---|---|
+| `wp-cli.sh` / `joomla.sh` | 22/22 | 22/22 | 22/22 |
+| `ui-panel.sh` | 31/31 | 31/31 | 31/31 |
+| `ui-conflict.sh` | 11/11 | 11/11 | 11/11 |
+| `ui-clipboard.sh` (both sites) | 26/26 | 26/26 | not run |
+
+Also run by hand: update from 0.2.0 on all three (history kept), the update offered and installed by
+Joomla from a local copy of the feed, uninstall on Joomla and on a WordPress multisite.
 
 CI (`.github/workflows/ci.yml`) runs the static checks, unit tests and the build; the e2e suites
 need YOOtheme Pro (commercial) and stay local. Actions are pinned by SHA; Dependabot updates wait
@@ -186,7 +206,6 @@ history shows a save newer than its reload.
 - clipboard from Joomla to WordPress (WP → WP and WP → Joomla are tested), a render check of
   the pasted page on the front end, and Firefox: the UI suites take `BROWSER=firefox`, but the
   Playwright Firefox build that playwright-cli pins is not installed here, so they ran on Chrome only;
-- uninstall with "delete history" is checked by PHPStan only, not run on the sandbox (it is shared);
 - the panel's strings are English only (they go through YOOtheme's `$t`, but no translations yet);
 - pasting a section or row through the "add element" modal (only elements; sections and rows
   paste with the hover gesture).

@@ -54,14 +54,28 @@ return new class () implements InstallerScriptInterface {
 
     public function preflight(string $type, InstallerAdapter $adapter): bool
     {
+        if ($type === 'uninstall') {
+            return true;
+        }
+
+        $problems = [];
         // Joomla ignores a minimum PHP in the install manifest; this is the only guard. The plugin's
         // code targets PHP 8.3 and would break every request on older PHP with a parse error.
-        if ($type === 'uninstall' || PHP_VERSION_ID >= 80300) {
+        if (PHP_VERSION_ID < 80300) {
+            $problems[] = 'PHP 8.3 or newer (this site runs ' . PHP_VERSION . ')';
+        }
+        // The oldest supported branch and the current one, at the releases that fixed the critical
+        // 2026 core advisories (CVE-2026-123214, CVE-2026-133347).
+        $minimum = version_compare(JVERSION, '6.0', '>=') ? '6.2.2' : '5.4.12';
+        if (version_compare(JVERSION, $minimum, '<')) {
+            $problems[] = 'Joomla ' . $minimum . ' or newer (this site runs ' . JVERSION . ')';
+        }
+        if ($problems === []) {
             return true;
         }
 
         Factory::getApplication()->enqueueMessage(
-            htmlspecialchars('Layout Sync for YOOtheme Pro needs PHP 8.3 or newer (this site runs ' . PHP_VERSION . '). Nothing was installed.', ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars('Layout Sync for YOOtheme Pro needs ' . implode(' and ', $problems) . '. Nothing was installed.', ENT_QUOTES, 'UTF-8'),
             'error',
         );
 

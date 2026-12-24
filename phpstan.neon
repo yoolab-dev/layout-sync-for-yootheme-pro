@@ -7,6 +7,7 @@ parameters:
         - WP_CLI
         - ABSPATH
         - JPATH_ROOT
+        - JVERSION
     paths:
         - modules/layoutsync/src
         - modules/layoutsync/bootstrap.php

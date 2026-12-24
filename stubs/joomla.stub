@@ -4,6 +4,7 @@
 
 namespace {
     const JPATH_ROOT = '';
+    const JVERSION = '';
 }
 
 namespace Joomla\Database {
@@ -34,6 +35,7 @@ namespace Joomla\Database {
         /** @param string|array<int, string> $values */
         public function values(string|array $values): static;
         public function delete(?string $table = null): static;
+        public function setQuery(string $sql): static;
         public function bind(string $key, mixed &$value, string $dataType = ParameterType::STRING): static;
     }
 

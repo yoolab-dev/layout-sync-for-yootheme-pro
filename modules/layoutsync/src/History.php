@@ -39,6 +39,7 @@ final class History
         $events = [];
 
         foreach ($changes as $change) {
+            $contents = array_filter([$change->before, $change->after], static fn(mixed $value) => $value !== null);
             $event = new Event(
                 null,
                 $change->kind,
@@ -48,11 +49,11 @@ final class History
                 $author,
                 $tab,
                 $now,
-                $this->put($change->before),
-                $this->put($change->after),
+                self::hash($change->before),
+                self::hash($change->after),
                 $group,
             );
-            $events[] = $event->withId($this->store->add($event));
+            $events[] = $event->withId($this->add($event, $contents));
         }
 
         return $events;
@@ -115,15 +116,32 @@ final class History
         return json_decode($json, true, 512, JSON_THROW_ON_ERROR);
     }
 
-    private function put(mixed $value): ?string
+    private static function hash(mixed $value): ?string
     {
-        if ($value === null) {
-            return null;
+        return $value === null ? null : Json::hash($value);
+    }
+
+    /**
+     * The event goes in first, then its content: the daily prune deletes content no event refers
+     * to, so content written first could be deleted in between.
+     *
+     * @param array<mixed> $contents
+     */
+    private function add(Event $event, array $contents): int
+    {
+        $id = $this->store->add($event);
+
+        try {
+            foreach ($contents as $value) {
+                $this->store->putBlob(Json::hash($value), Json::encode($value));
+            }
+        } catch (\Throwable $e) {
+            // An event without its content cannot be restored: do not list it.
+            $this->store->delete([$id]);
+
+            throw $e;
         }
 
-        $hash = Json::hash($value);
-        $this->store->putBlob($hash, Json::encode($value));
-
-        return $hash;
+        return $id;
     }
 }

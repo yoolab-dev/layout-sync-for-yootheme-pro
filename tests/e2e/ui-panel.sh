@@ -8,7 +8,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PB="$(cd "$HERE/../../../page-builder" && pwd)"
+PB="${PB:-$(cd "$HERE/../../../page-builder" && pwd)}"
 PW="${PW:-$HOME/.claude/node_modules/.bin/playwright-cli}"
 PLATFORM="${PLATFORM:-wordpress}"
 PASS="${ADMIN_PASSWORD:-yootheme-local-123}"
@@ -18,11 +18,13 @@ ITEM=lse2e-panel
 fail=0
 
 if [[ "$PLATFORM" == joomla ]]; then
-  SITE=http://localhost:8090
+  SITE=${JOOMLA_URL:-http://localhost:8090}
   LOGIN="$SITE/administrator/index.php"
-  CUSTOMIZER="$LOGIN?option=com_ajax&p=customizer&templateStyle=13&format=html"
+  # YOOtheme's default template style: its id differs between Joomla versions.
+  STYLE="$(docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e "SELECT id FROM joom_template_styles WHERE template = 'yootheme' AND client_id = 0 ORDER BY home DESC, id LIMIT 1")"
+  CUSTOMIZER="$LOGIN?option=com_ajax&p=customizer&templateStyle=$STYLE&format=html"
 else
-  SITE=http://localhost:8080
+  SITE=${WP_URL:-http://localhost:8080}
   LOGIN="$SITE/wp-login.php"
   CUSTOMIZER="$SITE/wp-admin/admin-ajax.php?action=yootheme&yootheme=customizer"
 fi
@@ -35,8 +37,8 @@ check() { if [[ "$2" == *"$3"* ]]; then echo "PASS $1"; else echo "FAIL $1: got 
 lacks() { if [[ "$2" != *"$3"* ]]; then echo "PASS $1"; else echo "FAIL $1: [$2] contains [$3]"; fail=1; fi; }
 wp() { (cd sandbox && docker compose run --rm -T "${ENVS[@]}" wp-cli wp --user=admin "$@" 2>/dev/null); }
 ENVS=()
-joomla() { docker exec -u www-data yootheme-lab-joomla-1 php /var/www/html/cli/joomla.php "$@" 2>&1; }
-sql() { docker exec yootheme-lab-joomla-db-1 mariadb -uapp -papp-local joomla -N -e "$1"; }
+joomla() { docker exec -u www-data "${LAB:-yootheme-lab}-joomla-1" php /var/www/html/cli/joomla.php "$@" 2>&1; }
+sql() { docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e "$1"; }
 
 # History as CSV (id,when,kind,item,name,action,author,label), newest first.
 history() {
@@ -95,7 +97,7 @@ cleanup() {
   [[ -z "${SETTINGS_BEFORE+x}" ]] || settings_put "$SETTINGS_BEFORE"
   [[ "$(lib_name)" =~ ^(null|NULL)?$ ]] || lib ".query({id: '$ITEM'}).delete()" >/dev/null
   if [[ "$PLATFORM" == joomla ]]; then
-    docker exec yootheme-lab-joomla-1 sh -c 'php /tmp/lse2e-fixture.php delete; rm -f /tmp/lse2e-fixture.php' >/dev/null 2>&1 || true
+    docker exec "${LAB:-yootheme-lab}-joomla-1" sh -c 'php /tmp/lse2e-fixture.php delete; rm -f /tmp/lse2e-fixture.php' >/dev/null 2>&1 || true
   else
     wp eval 'foreach (get_posts(["post_type" => "page", "name" => "lse2e-panel", "post_status" => "any"]) as $p) wp_delete_post($p->ID, true);' >/dev/null || true
   fi
@@ -106,12 +108,14 @@ trap cleanup EXIT
 
 SETTINGS_BEFORE="$(settings_raw)"
 echo "== login and fixtures ($PLATFORM)"
+# A fresh Joomla starts a welcome tour on the first admin login, which leaves the customizer.
+[[ "$PLATFORM" != joomla ]] || sql "UPDATE joom_guidedtours SET autostart = 0 WHERE autostart = 1"
 "$PW" -s="$S" open --headed --browser="$BROWSER" "$LOGIN" >/dev/null 2>&1 || true
 pw goto "$LOGIN"
 if [[ "$PLATFORM" == joomla ]]; then
   pw fill '#mod-login-username' admin; pw fill '#mod-login-password' "$PASS"; pw click '#btn-login-submit'
-  docker cp "$HERE/joomla-fixture.php" yootheme-lab-joomla-1:/tmp/lse2e-fixture.php
-  PAGE=$(docker exec yootheme-lab-joomla-1 php /tmp/lse2e-fixture.php | awk '{print $2}')
+  docker cp "$HERE/joomla-fixture.php" "${LAB:-yootheme-lab}-joomla-1:/tmp/lse2e-fixture.php"
+  PAGE=$(docker exec "${LAB:-yootheme-lab}-joomla-1" php /tmp/lse2e-fixture.php | awk '{print $2}')
 else
   pw fill '#user_login' admin; pw fill '#user_pass' "$PASS"; pw click '#wp-submit'
   ENVS=(-e "LS_BODY=<!-- $(layout 'Panel v1') -->")
@@ -159,7 +163,9 @@ click "$(row "$DELETED")?.querySelector('[data-restore]')" >/dev/null
 for _ in $(seq 1 10); do [[ "$(js '() => String(!document.querySelector("[data-layout-sync-confirm]")?.disabled)')" == true ]] && break; sleep 1; done
 check "X4 modal title" "$(js '() => document.querySelector("[data-layout-sync-modal] .uk-modal-title")?.textContent ?? ""')" "Bring back: Library: E2E Panel v2"
 check "X4 preview" "$(js '() => document.querySelector("[data-layout-sync-preview]")?.innerText ?? ""')" "E2E Panel v2"
-click 'document.querySelector("[data-layout-sync-confirm]")' >/dev/null; sleep 3
+check "X4 stays open while restoring" "$(js '() => { const d = document.querySelector("[data-layout-sync-modal]"); d.querySelector("[data-layout-sync-confirm]").click(); window.UIkit.modal(d).hide(); return String(d.classList.contains("uk-open")) }')" "true"
+sleep 3
+check "X4 closed after it" "$(js '() => String(!document.querySelector("[data-layout-sync-modal].uk-open"))')" "true"
 check "X4 reload offered" "$(js '() => document.querySelector("[data-layout-sync-restored]")?.innerText ?? ""')" 'Restored "Library: E2E Panel v2"'
 check "X4 live value back" "$(lib_name)" '"E2E Panel v2"'
 check "X4 restored event" "$(history "$ITEM" | sed -n 2p)" ",restored,"

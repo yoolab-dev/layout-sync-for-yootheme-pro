@@ -7,7 +7,10 @@ namespace LayoutSync;
 /** Persistence for events and content blobs; one implementation per platform. */
 interface Store
 {
-    /** Stores content once per hash; storing an existing hash is a no-op. */
+    /**
+     * Stores content once per hash; storing an existing hash is a no-op. Must be one atomic
+     * statement (no "exists?" read first) and throw when the content was not stored.
+     */
     public function putBlob(string $hash, string $json): void;
 
     public function blob(string $hash): ?string;

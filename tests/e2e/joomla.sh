@@ -7,17 +7,19 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
-PB="$(cd "$HERE/../../../page-builder" && pwd)"
+PB="${PB:-$(cd "$HERE/../../../page-builder" && pwd)}"
 PW="${PW:-$HOME/.claude/node_modules/.bin/playwright-cli}"
-SITE="http://localhost:8090"
+SITE="${JOOMLA_URL:-http://localhost:8090}"
 LOGIN="$SITE/administrator/index.php"
-CUSTOMIZER="$LOGIN?option=com_ajax&p=customizer&templateStyle=13&format=html"
+# YOOtheme's default template style: its id differs between Joomla versions.
+STYLE="$(docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e "SELECT id FROM joom_template_styles WHERE template = 'yootheme' AND client_id = 0 ORDER BY home DESC, id LIMIT 1")"
+CUSTOMIZER="$LOGIN?option=com_ajax&p=customizer&templateStyle=$STYLE&format=html"
 S=lsj-e2e
 fail=0
 
 check() { if [[ "$2" == *"$3"* ]]; then echo "PASS $1"; else echo "FAIL $1: got [$2], want [$3]"; fail=1; fi; }
-J() { docker exec -u www-data yootheme-lab-joomla-1 php /var/www/html/cli/joomla.php "$@" 2>&1; }
-sql() { docker exec yootheme-lab-joomla-db-1 mariadb -uapp -papp-local joomla -N -e "$1"; }
+J() { docker exec -u www-data "${LAB:-yootheme-lab}-joomla-1" php /var/www/html/cli/joomla.php "$@" 2>&1; }
+sql() { docker exec "${LAB:-yootheme-lab}-joomla-db-1" mariadb -uapp -papp-local joomla -N -e "$1"; }
 pw() { "$PW" -s="$S" "$@" >/dev/null 2>&1 || true; }
 # Runs JS in the customizer tab; prints the result (playwright-cli prints it JSON-encoded).
 js() { "$PW" -s="$S" eval "$1" 2>/dev/null | sed -n 2p | jq -r . 2>/dev/null || true; }
@@ -39,8 +41,8 @@ cd "$PB"
 cleanup() {
   local id
   for id in lse2e-a lse2e-probe; do [[ "$(lib "$id")" == NULL ]] || lib_del "$id" >/dev/null; done
-  docker exec yootheme-lab-joomla-1 php /tmp/lse2e-fixture.php delete >/dev/null 2>&1 || true
-  docker exec yootheme-lab-joomla-1 rm -f /tmp/lse2e-fixture.php
+  docker exec "${LAB:-yootheme-lab}-joomla-1" php /tmp/lse2e-fixture.php delete >/dev/null 2>&1 || true
+  docker exec "${LAB:-yootheme-lab}-joomla-1" rm -f /tmp/lse2e-fixture.php
   "$PW" -s="$S" close >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -50,6 +52,8 @@ check "J0 tables" "$(sql "SHOW TABLES LIKE 'joom_layoutsync%'" | tr '\n' ' ')" "
 check "J0 schema" "$(sql "SELECT s.version_id FROM joom_schemas s JOIN joom_extensions e USING (extension_id) WHERE e.element = 'layoutsync' AND e.folder = 'system'")" "0.1.0"
 check "J0 commands" "$(J list | grep -c 'layoutsync:')" "5"
 
+# A fresh Joomla starts a welcome tour on the first admin login, which leaves the customizer.
+sql "UPDATE joom_guidedtours SET autostart = 0 WHERE autostart = 1"
 "$PW" -s="$S" open --headed "$LOGIN" >/dev/null 2>&1 || true
 pw goto "$LOGIN"
 if [[ "$(js 'String(!!document.querySelector("#mod-login-username"))')" == true ]]; then
@@ -84,8 +88,8 @@ check "J3 show tree" "$SHOW" 'Section “E2E Section” › Row 1 › Column 1 �
 lib_del lse2e-a >/dev/null
 
 echo "== J4 article layout through YOOtheme's page route"
-docker cp "$HERE/joomla-fixture.php" yootheme-lab-joomla-1:/tmp/lse2e-fixture.php
-ART=$(docker exec yootheme-lab-joomla-1 php /tmp/lse2e-fixture.php | awk '{print $2}')
+docker cp "$HERE/joomla-fixture.php" "${LAB:-yootheme-lab}-joomla-1:/tmp/lse2e-fixture.php"
+ART=$(docker exec "${LAB:-yootheme-lab}-joomla-1" php /tmp/lse2e-fixture.php | awk '{print $2}')
 check "J4 save" "$(page_save "$ART" 'E2E text v2')" "$ART"
 check "J4 event" "$(J layoutsync:list --kind=page --item="$ART" --format=csv | sed -n 2p)" "page,$ART,\"LS E2E Page\",changed,Admin"
 page_save "$ART" 'E2E text v2' >/dev/null
