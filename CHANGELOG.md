@@ -6,6 +6,23 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-24
+
+Tested with YOOtheme Pro 5.0.60 on WordPress 7.2 (multisite too) and Joomla 6.2.2, PHP 8.4,
+including the move from 0.3.0; browser suites on Chrome only.
+
+### Changed
+
+- **The plugin is now called Yoolab Layout Sync for YOOtheme Pro** (on Joomla: System - Yoolab Layout
+  Sync for YOOtheme Pro). Nothing else changes in how it works.
+  - **WordPress:** the folder and text domain are now `yoolab-layout-sync-for-yootheme-pro`, so an
+    earlier copy (folder `layout-sync`) shows as a second plugin. Activate the new one, then
+    deactivate and delete the older one: the history and settings are kept. The new copy waits, and
+    says so, while both are active.
+  - **Joomla** updates in place and offers this version by itself from 0.3.0 on.
+- Release files are named `yoolab-layout-sync-for-yootheme-pro-<cms>-<version>.zip`.
+- The repository is now `yoolab-dev/yoolab-layout-sync-for-yootheme-pro`; the old links redirect.
+
 ## [0.3.0] - 2026-12-24
 
 Tested with YOOtheme Pro 5.0.60 on WordPress 7.2 and Joomla 6.2.2 (PHP 8.4) and Joomla 5.4.12

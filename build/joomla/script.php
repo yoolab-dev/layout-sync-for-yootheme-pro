@@ -75,7 +75,7 @@ return new class () implements InstallerScriptInterface {
         }
 
         Factory::getApplication()->enqueueMessage(
-            htmlspecialchars('Layout Sync for YOOtheme Pro needs ' . implode(' and ', $problems) . '. Nothing was installed.', ENT_QUOTES, 'UTF-8'),
+            htmlspecialchars('Yoolab Layout Sync for YOOtheme Pro needs ' . implode(' and ', $problems) . '. Nothing was installed.', ENT_QUOTES, 'UTF-8'),
             'error',
         );
 

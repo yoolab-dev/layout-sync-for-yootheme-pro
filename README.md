@@ -1,4 +1,4 @@
-# Layout Sync for YOOtheme Pro
+# Yoolab Layout Sync for YOOtheme Pro
 
 Version history, restore and a concurrent-save guard for YOOtheme Pro: theme settings, templates,
 library items and page layouts. Open source (MIT). Not affiliated with or endorsed by YOOtheme GmbH; "YOOtheme" is a trademark of
@@ -16,11 +16,16 @@ its owners.
 ## Install and update
 
 Download the zip for your CMS from the
-[latest release](https://github.com/yoolab-dev/layout-sync-for-yootheme-pro/releases/latest) and
+[latest release](https://github.com/yoolab-dev/yoolab-layout-sync-for-yootheme-pro/releases/latest) and
 install it like any plugin. The history starts with the next change.
 
 - **Joomla** offers new versions in the extension manager from 0.3.0 on. Coming from 0.1.0 or
   0.2.0, install the new zip over the old one once.
+- **WordPress, coming from 0.3.0 or older:** the plugin has a new name and folder, so WordPress lists
+  the older copy as a second plugin. Install and activate the new one, then deactivate and delete
+  the older one, in that order: the history and settings are kept. If you delete the older copy
+  while the new one is not active, its settings go with it, and the history too if "Delete the
+  history when the plugin is uninstalled" is on.
 - **WordPress** does not announce new versions yet: watch the repository's releases and upload the
   new zip over the old one. The history is kept.
 
