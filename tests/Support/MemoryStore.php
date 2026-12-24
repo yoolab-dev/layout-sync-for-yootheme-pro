@@ -9,7 +9,7 @@ use LayoutSync\Kind;
 use LayoutSync\Store;
 
 /** In-memory Store for unit tests. */
-final class MemoryStore implements Store
+class MemoryStore implements Store
 {
     /** @var array<string, string> */
     public array $blobs = [];

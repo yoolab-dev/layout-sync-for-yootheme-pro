@@ -77,6 +77,18 @@ function register_deactivation_hook(string $file, callable $callback): void {}
 function wp_next_scheduled(string $hook): int|false {}
 function wp_schedule_event(int $timestamp, string $recurrence, string $hook): bool {}
 function wp_clear_scheduled_hook(string $hook): int|false {}
+
+function is_multisite(): bool {}
+
+/**
+ * @param array<string, mixed> $args only used with `fields => ids`
+ * @return list<int>
+ */
+function get_sites(array $args = []): array {}
+
+function switch_to_blog(int $new_blog_id): bool {}
+
+function restore_current_blog(): bool {}
 function esc_html__(string $text, string $domain = 'default'): string {}
 
 class WP_CLI

@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use LayoutSync\Change;
+use LayoutSync\Event;
 use LayoutSync\History;
 use LayoutSync\Kind;
 use LayoutSync\Restorer;
@@ -98,4 +99,44 @@ it('rejects an unknown event or side', function () {
     expect(fn() => $restorer->restore(99, 1))->toThrow(InvalidArgumentException::class);
     $this->site->write(Kind::Library, 'l1', ['v' => 1]);
     expect(fn() => $restorer->restore(1, 1, 'sideways'))->toThrow(InvalidArgumentException::class);
+});
+
+it('keeps new content when the daily prune runs in the middle of a save', function () {
+    // A store where another request prunes right before and after every write.
+    $store = new class extends MemoryStore {
+        public function putBlob(string $hash, string $json): void
+        {
+            $this->pruneBlobs();
+            parent::putBlob($hash, $json);
+            $this->pruneBlobs();
+        }
+
+        public function add(Event $event): int
+        {
+            $this->pruneBlobs();
+            $id = parent::add($event);
+            $this->pruneBlobs();
+
+            return $id;
+        }
+    };
+    $history = new History($store);
+
+    [$event] = $history->record([new Change(Kind::Library, 'l1', 'Hero', ['v' => 1], ['v' => 2])], 1);
+
+    expect($history->value($event->beforeHash))->toBe(['v' => 1])
+        ->and($history->value($event->afterHash))->toBe(['v' => 2]);
+});
+
+it('lists no event when its content could not be stored', function () {
+    $store = new class extends MemoryStore {
+        public function putBlob(string $hash, string $json): void
+        {
+            throw new RuntimeException('disk full');
+        }
+    };
+
+    expect(fn() => (new History($store))->record([new Change(Kind::Library, 'l1', 'Hero', null, ['v' => 1])], 1))
+        ->toThrow(RuntimeException::class, 'disk full')
+        ->and($store->events)->toBe([]);
 });

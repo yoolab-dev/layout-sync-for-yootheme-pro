@@ -6,6 +6,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-24
+
+Tested with YOOtheme Pro 5.0.60 on WordPress 7.2 and Joomla 6.2.2 (PHP 8.4) and Joomla 5.4.12
+(PHP 8.3); browser suites on Chrome only.
+
+### Added
+
+- **Joomla: update notices.** The plugin now has an update feed, so Joomla's extension manager
+  offers new versions. Versions 0.1.0 and 0.2.0 have no feed: update those by hand once. If you
+  still run 0.1.0, do it now: it has the clipboard XSS fixed in 0.2.0.
+
+### Changed
+
+- **Minimum YOOtheme Pro is 5.0.60**, the release that fixes a critical flaw in YOOtheme itself
+  (CVE-2026-154967, code execution without a login). This is the version we test and support; the
+  plugin does not refuse to run on an older one.
+- **Joomla: installing or updating needs Joomla 5.4.12 / 6.2.2 or newer**, the releases that fixed
+  the critical 2026 core advisories. Older sites get a message and nothing is changed.
+
+### Fixed
+
+- The daily prune could delete the content of a version saved at the same moment, which made that
+  version impossible to restore. A version whose content cannot be stored is no longer listed.
+- History panel: after a failed restore the button stayed disabled; now you can try again. The
+  dialog also stays open until the restore ends, so its result is always shown.
+- History panel: changing filters quickly could show the list of the previous filter, and "Load
+  older" could repeat versions saved in the meantime.
+- WordPress multisite: deleting the plugin now cleans up every site, each following its own
+  "Delete the history" setting, instead of the current site only.
+- WordPress: one database query less on every page load.
+
 ## [0.2.0] - 2026-12-13
 
 Security release: update from 0.1.0. Tested with YOOtheme Pro 5.0.58, WordPress 7.2 and

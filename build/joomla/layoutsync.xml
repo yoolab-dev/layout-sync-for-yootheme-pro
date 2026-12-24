@@ -51,4 +51,9 @@
         <filename>LICENSE</filename>
         <filename>NOTICE</filename>
     </files>
+    <!-- Joomla's update feed: bin/build.sh writes layoutsync-joomla-update.xml, and EVERY GitHub
+         release must attach it, so "latest" names the newest. No spaces or line breaks in <server>. -->
+    <updateservers>
+        <server type="extension" name="Layout Sync for YOOtheme Pro">https://github.com/yoolab-dev/layout-sync-for-yootheme-pro/releases/latest/download/layoutsync-joomla-update.xml</server>
+    </updateservers>
 </extension>

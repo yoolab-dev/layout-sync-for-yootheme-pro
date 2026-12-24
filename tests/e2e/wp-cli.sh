@@ -5,7 +5,7 @@
 # The theme config is hashed before and after: it must be unchanged.
 set -euo pipefail
 
-SANDBOX="$(cd "$(dirname "$0")/../../../page-builder/sandbox" && pwd)"
+SANDBOX="${PB:-$(cd "$(dirname "$0")/../../../page-builder" && pwd)}/sandbox"
 fail=0
 
 wp() { (cd "$SANDBOX" && docker compose run --rm -T "${ENVS[@]}" wp-cli wp --user=admin "$@" 2>/dev/null); }

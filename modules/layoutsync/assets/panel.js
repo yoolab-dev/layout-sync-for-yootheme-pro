@@ -56,6 +56,24 @@ function elementTitles() {
     );
 }
 
+/**
+ * Adds a page of saves to the list. A save can straddle two pages (its halves are joined), and a
+ * save made meanwhile shifts the offsets, so a page can repeat events already listed.
+ */
+function mergeGroups(listed, page) {
+    const merged = listed.map((group) => ({ ...group, events: [...group.events] }));
+    const seen = new Set(merged.flatMap((group) => group.events.map((e) => e.id)));
+    for (const group of page) {
+        const events = group.events.filter((e) => !seen.has(e.id));
+        if (!events.length) continue;
+        events.forEach((e) => seen.add(e.id));
+        const last = merged[merged.length - 1];
+        if (last && last.id === group.id) last.events.push(...events);
+        else merged.push({ ...group, events });
+    }
+    return merged;
+}
+
 function el(tag, attrs = {}, children = []) {
     const node = document.createElement(tag);
     for (const [key, value] of Object.entries(attrs)) {
@@ -105,27 +123,24 @@ if (!registry || typeof yoo().http !== 'function') {
             },
 
             loadHistory(append = false) {
+                // Only the newest request may fill the list: a slow answer for an older filter is ignored.
+                const request = (this.request = (this.request ?? 0) + 1);
+                const current = () => request === this.request;
                 this.loading = true;
                 this.error = '';
                 yoo()
                     .http('layout-sync/history')
                     .post(this.query(append ? this.next : 0))
                     .json(({ groups, more, next, wiped }) => {
-                        const merged = append ? [...this.groups] : [];
-                        for (const group of groups) {
-                            // A save can straddle two pages: join its halves.
-                            const last = merged[merged.length - 1];
-                            if (last && last.id === group.id) last.events.push(...group.events);
-                            else merged.push(group);
-                            this.$set(this.authors, group.author, group.authorName);
-                        }
-                        this.groups = merged;
+                        if (!current()) return;
+                        for (const group of groups) this.$set(this.authors, group.author, group.authorName);
+                        this.groups = mergeGroups(append ? this.groups : [], groups);
                         this.more = more;
                         this.next = next;
                         this.wiped = wiped;
                     })
-                    .catch((e) => (this.error = errorMessage(e)))
-                    .finally(() => (this.loading = false));
+                    .catch((e) => current() && (this.error = errorMessage(e)))
+                    .finally(() => current() && (this.loading = false));
             },
 
             setFilter(changes) {
@@ -156,19 +171,31 @@ if (!registry || typeof yoo().http !== 'function') {
 
                 const status = el('div', { class: 'uk-margin' }, [el('div', { 'uk-spinner': 'ratio: 0.6' })]);
                 const confirm = el('button', { class: 'uk-button uk-button-primary', type: 'button', disabled: '', 'data-layout-sync-confirm': '', text: this.restoreText(e) });
+                const cancel = el('button', { class: 'uk-button uk-button-default uk-modal-close uk-margin-small-right', type: 'button', text: this.$t('Cancel') });
                 const dialog = el('div', { class: 'uk-modal', 'data-layout-sync-modal': '' }, [
                     el('div', { class: 'uk-modal-dialog uk-modal-body' }, [
                         el('h2', { class: 'uk-modal-title uk-h4', text: `${this.restoreText(e)}: ${this.eventTitle(e)}` }),
                         el('p', { class: 'uk-text-meta', text: this.$t('The current version is kept in the history, so this can be undone.') }),
                         status,
                         el('p', { class: 'uk-text-right uk-margin-remove-bottom' }, [
-                            el('button', { class: 'uk-button uk-button-default uk-modal-close uk-margin-small-right', type: 'button', text: this.$t('Cancel') }),
+                            cancel,
                             confirm,
                         ]),
                     ]),
                 ]);
                 document.body.append(dialog);
                 const modal = UIkit.modal(dialog, { stack: true });
+                // While a restore runs the dialog stays open (Esc, background, Cancel), so its result is seen.
+                let busy = false;
+                const setBusy = (state) => {
+                    busy = state;
+                    confirm.toggleAttribute('disabled', state);
+                    cancel.toggleAttribute('disabled', state);
+                    confirm.textContent = state ? this.$t('Restoring…') : this.restoreText(e);
+                };
+                UIkit.util.on(dialog, 'beforehide', (ev) => {
+                    if (busy && ev.target === dialog) ev.preventDefault();
+                });
                 UIkit.util.on(dialog, 'hidden', () => {
                     modal.$destroy(true);
                 });
@@ -184,19 +211,20 @@ if (!registry || typeof yoo().http !== 'function') {
                     .catch((err) => status.replaceChildren(el('p', { class: 'uk-text-danger', text: errorMessage(err) })));
 
                 confirm.addEventListener('click', () => {
-                    confirm.setAttribute('disabled', '');
-                    confirm.textContent = this.$t('Restoring…');
+                    setBusy(true);
+                    dialog.querySelector('[data-layout-sync-failed]')?.remove();
                     yoo()
                         .http('layout-sync/restore')
                         .post({ id: e.id, side: e.side })
                         .json(() => {
-                            modal.hide();
                             this.restored = this.eventTitle(e);
+                            setBusy(false);
+                            modal.hide();
                             this.loadHistory();
                         })
                         .catch((err) => {
-                            status.append(el('p', { class: 'uk-text-danger', text: errorMessage(err) }));
-                            confirm.textContent = this.restoreText(e);
+                            status.append(el('p', { class: 'uk-text-danger', 'data-layout-sync-failed': '', text: errorMessage(err) }));
+                            setBusy(false);
                         });
                 });
             },

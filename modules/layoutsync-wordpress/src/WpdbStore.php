@@ -17,12 +17,15 @@ final class WpdbStore implements Store
     {
         global $wpdb;
         $data = gzcompress($json, 6);
-        $wpdb->query($wpdb->prepare(
+        $stored = $wpdb->query($wpdb->prepare(
             'INSERT IGNORE INTO ' . Schema::blobs() . ' (hash, data, size) VALUES (%s, %s, %d)',
             $hash,
             $data === false ? $json : $data,
             strlen($json),
         ));
+        if ($stored === false) {
+            throw new \RuntimeException('Layout Sync: content could not be stored: ' . $wpdb->last_error);
+        }
     }
 
     public function blob(string $hash): ?string
